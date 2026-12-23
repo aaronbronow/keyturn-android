@@ -15,7 +15,7 @@ android {
         applicationId = "com.packablock.keyturn"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
         manifestPlaceholders["appLabel"] = "Keyturn"
 

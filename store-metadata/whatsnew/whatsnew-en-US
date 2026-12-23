@@ -1,0 +1,3 @@
+Initial Keyturn Authenticator release:
+- Offline verification codes (6-digit TOTP and 10-digit rotating switchboard codes)
+- Verified audit log sync and biometric-gated Allow/Deny approvals
