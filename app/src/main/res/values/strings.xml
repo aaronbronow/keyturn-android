@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keyturn</string>
+    <string name="tab_codes">Codes</string>
+    <string name="tab_approvals">Approvals</string>
+    <string name="tab_activity">Activity</string>
+    <string name="scan_qr_cd">Scan QR code</string>
+    <string name="add_account">Add account or server</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied">Code copied</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_deny">Deny</string>
+    <string name="action_ban">Ban Container</string>
+    <string name="export_log">Export verified log</string>
+    <string name="biometric_allow_title">Confirm approval</string>
+    <string name="biometric_allow_subtitle">Verify your identity to sign and record this decision.</string>
+    <string name="biometric_ban_title">Confirm container ban</string>
+    <string name="biometric_ban_subtitle">Verify your identity to ban this container and record it in the audit log.</string>
+    <string name="notif_channel_approvals_name">Approval Requests</string>
+    <string name="notif_channel_approvals_desc">Time-sensitive two-factor approvals and critical ledger alerts.</string>
+</resources>
