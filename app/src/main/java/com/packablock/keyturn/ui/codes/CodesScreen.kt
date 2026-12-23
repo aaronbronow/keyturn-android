@@ -1,25 +1,27 @@
 package com.packablock.keyturn.ui.codes
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,17 +29,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.packablock.keyturn.core.otp.TotpEngine
 import com.packablock.keyturn.data.OtpAccount
 import com.packablock.keyturn.data.OtpAccountKind
+import com.packablock.keyturn.ui.theme.ZuneGradientBrush
+import com.packablock.keyturn.ui.theme.ZuneHairline
+import com.packablock.keyturn.ui.theme.ZuneInkMuted
+import com.packablock.keyturn.ui.theme.ZuneInkPrimary
 
 @Composable
 fun CodesScreen(
@@ -57,7 +62,7 @@ fun CodesScreen(
             Text(
                 text = "No verification codes yet. Tap the scan button to add an account or policy gate.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ZuneInkMuted,
             )
         }
         return
@@ -65,30 +70,29 @@ fun CodesScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
     ) {
         items(accounts, key = { it.id }) { account ->
-            OtpAccountCard(
+            OtpTunerSlab(
                 account = account,
                 nowEpochSec = nowEpochSec,
                 onCopyCode = onCopyCode,
                 onDelete = { onDeleteAccount(account.id) },
             )
+            HorizontalDivider(color = ZuneHairline, thickness = 1.dp)
         }
-        item { Spacer(modifier = Modifier.height(72.dp)) }
     }
 }
 
 @Composable
-private fun OtpAccountCard(
+private fun OtpTunerSlab(
     account: OtpAccount,
     nowEpochSec: Long,
     onCopyCode: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
     val remaining = TotpEngine.remainingSeconds(nowEpochSec, account.periodSeconds)
-    val progress = remaining.toFloat() / account.periodSeconds.toFloat()
+    val progress = (remaining.toFloat() / account.periodSeconds.toFloat()).coerceIn(0f, 1f)
 
     val (displayCode, copyValue) = if (
         account.kind == OtpAccountKind.KEYTURN_ROTATING &&
@@ -135,17 +139,22 @@ private fun OtpAccountCard(
         formatted to raw
     }
 
-    val ringColor = if (remaining <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCopyCode(copyValue) },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            .height(IntrinsicSize.Min)
+            .clickable(enabled = copyValue.isNotEmpty()) { onCopyCode(copyValue) }
+            .padding(vertical = 18.dp, horizontal = 20.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(ZuneGradientBrush),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -154,84 +163,103 @@ private fun OtpAccountCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = account.issuer,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = ZuneInkPrimary,
                     )
                     Text(
                         text = account.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Light,
+                        color = ZuneInkMuted,
                     )
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Remove ${account.issuer}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = displayCode,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (displayCode.length > 8) 26.sp else 32.sp,
-                    letterSpacing = 1.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .semantics { contentDescription = "$remaining seconds remaining" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawArc(
-                                color = trackColor,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = 4.dp.toPx()),
-                            )
-                            drawArc(
-                                color = ringColor,
-                                startAngle = -90f,
-                                sweepAngle = 360f * progress,
-                                useCenter = false,
-                                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                            )
-                        }
-                        Text(
-                            text = "$remaining",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = ringColor,
-                        )
-                    }
-
-                    IconButton(onClick = { onCopyCode(copyValue) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { if (copyValue.isNotEmpty()) onCopyCode(copyValue) }) {
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
                             contentDescription = "Copy code",
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = ZuneInkMuted,
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Remove ${account.issuer}",
+                            tint = ZuneInkMuted,
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = displayCode,
+                style = TextStyle(
+                    fontSize = if (displayCode.length > 8) 34.sp else 44.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = 1.5.sp,
+                    color = ZuneInkPrimary,
+                ),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            ZuneTunerScale(
+                progress = progress,
+                remainingSeconds = remaining,
+            )
         }
+    }
+}
+
+/**
+ * Quiet hairline countdown bar (0..30s) that stays visually subordinate to the OTP digits.
+ */
+@Composable
+private fun ZuneTunerScale(
+    progress: Float,
+    remainingSeconds: Int,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "$remainingSeconds seconds remaining" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(10.dp),
+        ) {
+            val yLine = size.height * 0.5f
+            val strokePx = 1.5.dp.toPx()
+            drawLine(
+                color = ZuneHairline,
+                start = Offset(0f, yLine),
+                end = Offset(size.width, yLine),
+                strokeWidth = strokePx,
+            )
+            drawLine(
+                color = ZuneInkMuted.copy(alpha = 0.55f),
+                start = Offset(0f, yLine),
+                end = Offset(progress * size.width, yLine),
+                strokeWidth = strokePx,
+            )
+        }
+
+        Text(
+            text = "${remainingSeconds}s",
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                fontFeatureSettings = "tnum",
+                color = ZuneInkMuted,
+            ),
+        )
     }
 }

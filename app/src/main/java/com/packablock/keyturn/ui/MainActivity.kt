@@ -6,25 +6,35 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,7 +44,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.packablock.keyturn.R
@@ -51,6 +66,12 @@ import com.packablock.keyturn.ui.approvals.ApprovalsScreen
 import com.packablock.keyturn.ui.codes.CodesScreen
 import com.packablock.keyturn.ui.pairing.AddAccountDialog
 import com.packablock.keyturn.ui.theme.KeyturnTheme
+import com.packablock.keyturn.ui.theme.ZuneGradientBrush
+import com.packablock.keyturn.ui.theme.ZuneHairline
+import com.packablock.keyturn.ui.theme.ZuneInkMuted
+import com.packablock.keyturn.ui.theme.ZuneInkPrimary
+import com.packablock.keyturn.ui.theme.ZuneMagenta
+import com.packablock.keyturn.ui.theme.ZunePinstripeBackground
 
 class MainActivity : FragmentActivity() {
 
@@ -69,6 +90,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         KeyturnMessagingService.ensureChannel(this)
 
         controller = KeyturnController(
@@ -138,7 +160,6 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KeyturnAppShell(
     controller: KeyturnController,
@@ -159,88 +180,69 @@ fun KeyturnAppShell(
         controller.clearBanner()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    val heading = when (selectedTab) {
-                        0 -> "Keyturn · Codes"
-                        1 -> "Keyturn · Approvals"
-                        else -> "Keyturn · Activity"
-                    }
-                    Text(heading)
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Scan QR code")
-            }
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { onSelectTab(0) },
-                    icon = { Icon(Icons.Outlined.Password, contentDescription = "Codes") },
-                    label = { Text("Codes") },
+    ZunePinstripeBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.navigationBarsPadding(),
                 )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { onSelectTab(1) },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (state.pendingApprovals.isNotEmpty()) {
-                                    Badge { Text("${state.pendingApprovals.size}") }
-                                }
-                            },
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = "Approvals")
-                        }
-                    },
-                    label = { Text("Approvals") },
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    shape = RoundedCornerShape(2.dp),
+                    containerColor = ZuneMagenta,
+                    contentColor = Color.White,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
+                    modifier = Modifier.navigationBarsPadding(),
+                ) {
+                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Scan QR code")
+                }
+            },
+            topBar = {
+                ZuneHeaderAndPivotStrip(
+                    selectedTab = selectedTab,
+                    pendingCount = state.pendingApprovals.size,
+                    onSelectTab = onSelectTab,
                 )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { onSelectTab(2) },
-                    icon = { Icon(Icons.Outlined.History, contentDescription = "Activity") },
-                    label = { Text("Activity") },
-                )
-            }
-        },
-    ) { innerPadding ->
-        when (selectedTab) {
-            0 -> CodesScreen(
-                accounts = state.accounts,
-                nowEpochSec = state.nowEpochSec,
-                onCopyCode = onCopyCode,
-                onDeleteAccount = controller::deleteAccount,
-                modifier = Modifier.padding(innerPadding),
-            )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when (selectedTab) {
+                    0 -> CodesScreen(
+                        accounts = state.accounts,
+                        nowEpochSec = state.nowEpochSec,
+                        onCopyCode = onCopyCode,
+                        onDeleteAccount = controller::deleteAccount,
+                    )
 
-            1 -> ApprovalsScreen(
-                approvals = state.pendingApprovals,
-                nowEpochSec = state.nowEpochSec,
-                onAllow = { onRequireBiometric(it, ApprovalDecision.ALLOW) },
-                onDeny = { controller.submitDecision(it, ApprovalDecision.DENY) },
-                onBan = { onRequireBiometric(it, ApprovalDecision.BAN_CONTAINER) },
-                onSimulateRequest = controller::triggerSimulatedApproval,
-                modifier = Modifier.padding(innerPadding),
-            )
+                    1 -> ApprovalsScreen(
+                        approvals = state.pendingApprovals,
+                        nowEpochSec = state.nowEpochSec,
+                        onAllow = { onRequireBiometric(it, ApprovalDecision.ALLOW) },
+                        onDeny = { controller.submitDecision(it, ApprovalDecision.DENY) },
+                        onBan = { onRequireBiometric(it, ApprovalDecision.BAN_CONTAINER) },
+                        onSimulateRequest = controller::triggerSimulatedApproval,
+                    )
 
-            else -> ActivityScreen(
-                identity = state.identity,
-                ledgers = state.ledgers,
-                selectedLedgerId = state.selectedLedgerId,
-                blocks = state.chainBlocks,
-                verification = state.chainVerification,
-                onSelectLedger = controller::selectLedger,
-                onRefresh = controller::refreshSelectedLedger,
-                onExportLog = onExportLog,
-                modifier = Modifier.padding(innerPadding),
-            )
+                    else -> ActivityScreen(
+                        identity = state.identity,
+                        ledgers = state.ledgers,
+                        selectedLedgerId = state.selectedLedgerId,
+                        blocks = state.chainBlocks,
+                        verification = state.chainVerification,
+                        onSelectLedger = controller::selectLedger,
+                        onRefresh = controller::refreshSelectedLedger,
+                        onExportLog = onExportLog,
+                    )
+                }
+            }
         }
     }
 
@@ -253,5 +255,112 @@ fun KeyturnAppShell(
                 controller.addManualAccount(issuer, label, secret)
             },
         )
+    }
+}
+
+@Composable
+private fun ZuneHeaderAndPivotStrip(
+    selectedTab: Int,
+    pendingCount: Int,
+    onSelectTab: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .background(ZuneGradientBrush),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "keyturn",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Light,
+                color = ZuneInkPrimary,
+                letterSpacing = 0.5.sp,
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "authenticator",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraLight,
+                color = ZuneInkMuted,
+                letterSpacing = 0.5.sp,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            ZunePivotItem(
+                label = "codes",
+                selected = selectedTab == 0,
+                badgeCount = 0,
+                onClick = { onSelectTab(0) },
+            )
+            ZunePivotItem(
+                label = "approvals",
+                selected = selectedTab == 1,
+                badgeCount = pendingCount,
+                onClick = { onSelectTab(1) },
+            )
+            ZunePivotItem(
+                label = "activity",
+                selected = selectedTab == 2,
+                badgeCount = 0,
+                onClick = { onSelectTab(2) },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = ZuneHairline, thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun ZunePivotItem(
+    label: String,
+    selected: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Light,
+            color = if (selected) ZuneInkPrimary else ZuneInkMuted,
+            letterSpacing = (-0.5).sp,
+        )
+        if (badgeCount > 0) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "$badgeCount",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ZuneMagenta,
+            )
+        }
     }
 }

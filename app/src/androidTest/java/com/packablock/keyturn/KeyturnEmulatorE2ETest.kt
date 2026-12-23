@@ -58,7 +58,7 @@ class KeyturnEmulatorE2ETest {
     @Test
     fun approvalsDenyAppendsSignedBlockToVerifiedLog() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            composeRule.onNodeWithText("Approvals").performClick()
+            composeRule.onNodeWithText("approvals").performClick()
             composeRule.onNodeWithText("No pending approvals").assertIsDisplayed()
 
             composeRule.onNodeWithText("Test 2FA Prompt").performClick()
@@ -74,7 +74,7 @@ class KeyturnEmulatorE2ETest {
                 composeRule.onAllNodesWithText("Approve secret access").fetchSemanticsNodes().isEmpty()
             }
 
-            composeRule.onNodeWithText("Activity").performClick()
+            composeRule.onNodeWithText("activity").performClick()
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("Verified audit log · 2 entries").fetchSemanticsNodes().isNotEmpty()
             }
@@ -86,7 +86,7 @@ class KeyturnEmulatorE2ETest {
     @Test
     fun blockAlertShowsBanActionAndLogsDecision() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            composeRule.onNodeWithText("Approvals").performClick()
+            composeRule.onNodeWithText("approvals").performClick()
             composeRule.onNodeWithText("Test Audit Alert").performClick()
 
             composeRule.waitUntil(5_000) {
@@ -96,7 +96,7 @@ class KeyturnEmulatorE2ETest {
             composeRule.onNodeWithText("Ban Container").assertIsDisplayed()
 
             composeRule.onNodeWithText("Deny").performClick()
-            composeRule.onNodeWithText("Activity").performClick()
+            composeRule.onNodeWithText("activity").performClick()
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("Verified audit log · 2 entries").fetchSemanticsNodes().isNotEmpty()
             }
@@ -116,7 +116,7 @@ class KeyturnEmulatorE2ETest {
                 .performTextReplacement(pairingJson)
             composeRule.onNodeWithText("Add").performClick()
 
-            composeRule.onNodeWithText("Activity").performClick()
+            composeRule.onNodeWithText("activity").performClick()
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("surf-elitedesk").fetchSemanticsNodes().isNotEmpty()
             }
