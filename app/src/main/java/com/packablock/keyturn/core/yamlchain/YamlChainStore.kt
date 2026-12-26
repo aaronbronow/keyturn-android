@@ -22,6 +22,14 @@ class YamlChainStore(private val rootDir: File) {
         fileFor(ledgerId).writeText(rawYaml, Charsets.UTF_8)
     }
 
+    fun deleteLedger(ledgerId: String) {
+        fileFor(ledgerId).delete()
+    }
+
+    fun clearAll() {
+        chainsDir.listFiles()?.forEach { it.delete() }
+    }
+
     fun readBlocks(ledgerId: String): List<YamlChainBlock> {
         val raw = readRaw(ledgerId) ?: return emptyList()
         return runCatching { YamlChainParser.parseBlocks(raw) }.getOrDefault(emptyList())

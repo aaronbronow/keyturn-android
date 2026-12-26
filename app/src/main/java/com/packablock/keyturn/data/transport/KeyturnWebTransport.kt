@@ -5,11 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 @Serializable
@@ -26,7 +28,7 @@ data class KeyturnWebLockTicket(
 )
 
 /**
- * Transport for keyturn-web switchboard servers (/api/chain, /api/locks).
+ * Transport for keyturn-web switchboard and nodesim servers (chain, locks, 2FA, and multi-key endpoints).
  */
 class KeyturnWebTransport(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -67,7 +69,32 @@ class KeyturnWebTransport(
         }
 
     override suspend fun fetchPendingApprovals(ledger: PairedLedger): Result<List<PendingApproval>> =
-        Result.success(emptyList())
+        withContext(Dispatchers.IO) {
+            val baseUrl = ledger.directUrl?.trimEnd('/') ?: return@withContext Result.success(emptyList())
+            runCatching {
+                val req = Request.Builder().url("$baseUrl/api/2fa/pending").get().build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 404) return@use emptyList()
+                    if (!resp.isSuccessful) return@use emptyList()
+                    val raw = resp.body?.string().orEmpty()
+                    if (raw.isBlank()) return@use emptyList()
+                    val decoded = json.decodeFromString<RemotePendingListResponse>(raw)
+                    decoded.pending.map { dto ->
+                        PendingApproval(
+                            requestId = dto.requestId,
+                            ledgerId = ledger.id,
+                            ledgerLabel = ledger.label,
+                            kind = if (dto.kind == "block_alert") ApprovalKind.BLOCK_ALERT else ApprovalKind.TWO_FACTOR,
+                            title = dto.title,
+                            detail = dto.detail,
+                            policyScope = dto.policyScope,
+                            createdAtEpochSec = dto.createdAtEpochSec,
+                            expiresAtEpochSec = dto.expiresAtEpochSec,
+                        )
+                    }
+                }
+            }
+        }
 
     override suspend fun submitDecision(
         ledger: PairedLedger,
@@ -75,8 +102,99 @@ class KeyturnWebTransport(
         decision: ApprovalDecision,
         signerPubkey: String,
         signatureBase64: String,
-    ): DecisionSubmissionResult = DecisionSubmissionResult(
-        accepted = false,
-        errorMessage = "Switchboard ledgers use rotating codes rather than Allow/Deny prompts.",
-    )
+    ): DecisionSubmissionResult = withContext(Dispatchers.IO) {
+        val baseUrl = ledger.directUrl?.trimEnd('/')
+            ?: return@withContext DecisionSubmissionResult(
+                accepted = false,
+                errorMessage = "Missing server URL for ${ledger.label}",
+            )
+        val now = Instant.now().epochSecond
+        if (approval.isExpired(now)) {
+            return@withContext DecisionSubmissionResult(
+                accepted = false,
+                errorMessage = "Request expired (120s fail-closed window elapsed).",
+            )
+        }
+        runCatching {
+            val payload = json.encodeToString(
+                VerdictEnvelope(
+                    request_id = approval.requestId,
+                    decision = decision.wireValue,
+                    signer_pubkey = signerPubkey,
+                    signer_sig = signatureBase64,
+                    decided_at = now,
+                ),
+            )
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("$baseUrl/api/2fa/verdict").post(body).build()
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val parsed = runCatching { json.decodeFromString<RemoteVerdictResponse>(raw) }.getOrNull()
+                if (resp.isSuccessful) {
+                    DecisionSubmissionResult(
+                        accepted = parsed?.accepted ?: true,
+                        updatedChainYaml = parsed?.updatedChainYaml,
+                    )
+                } else {
+                    DecisionSubmissionResult(
+                        accepted = false,
+                        errorMessage = parsed?.error ?: "Server rejected decision (HTTP ${resp.code})",
+                    )
+                }
+            }
+        }.getOrElse { err ->
+            DecisionSubmissionResult(
+                accepted = false,
+                errorMessage = "Offline — failed closed: ${err.message ?: "network unreachable"}",
+            )
+        }
+    }
+
+    override suspend fun submitMultiKeyTurn(
+        ledger: PairedLedger,
+        topic: String,
+        eventId: String,
+        clientId: String,
+        choice: String,
+        proofSha256: String,
+    ): MultiKeyTurnSubmissionResult = withContext(Dispatchers.IO) {
+        val baseUrl = ledger.directUrl?.trimEnd('/')
+            ?: return@withContext MultiKeyTurnSubmissionResult(
+                accepted = false,
+                errorMessage = "Missing server URL for ${ledger.label}",
+            )
+        runCatching {
+            val payload = json.encodeToString(
+                RemoteMultiKeyTurnRequest(
+                    eventId = eventId,
+                    clientId = clientId,
+                    choice = choice,
+                    proofSha256 = proofSha256,
+                ),
+            )
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("$baseUrl/chains/$topic/blocks").post(body).build()
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val parsed = runCatching { json.decodeFromString<RemoteMultiKeyEventResponse>(raw) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    return@use MultiKeyTurnSubmissionResult(
+                        accepted = false,
+                        errorMessage = parsed?.error ?: "Multi-key turn rejected (HTTP ${resp.code})",
+                    )
+                }
+                val refreshed = syncChain(ledger).getOrNull()
+                MultiKeyTurnSubmissionResult(
+                    accepted = true,
+                    committed = parsed?.quorumState == "committed",
+                    updatedChainYaml = refreshed,
+                )
+            }
+        }.getOrElse { err ->
+            MultiKeyTurnSubmissionResult(
+                accepted = false,
+                errorMessage = "Offline — failed closed: ${err.message ?: "network unreachable"}",
+            )
+        }
+    }
 }

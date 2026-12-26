@@ -59,6 +59,14 @@ data class PairedLedger(
 data class PersistedAppState(
     val accounts: List<OtpAccount> = emptyList(),
     val ledgers: List<PairedLedger> = emptyList(),
+    val enabledRuleIds: Set<String> = setOf(
+        "notify-agent-birth",
+        "notify-acl-widened",
+        "notify-multikey-commit",
+    ),
+    val ruleCursors: Map<String, Int> = emptyMap(),
+    val seenRuleKeys: Set<String> = emptySet(),
+    val ignoredFingerprints: Map<String, Long> = emptyMap(),
 )
 
 interface StateCipher {

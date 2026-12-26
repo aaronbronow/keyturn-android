@@ -34,10 +34,10 @@ class KeyturnEmulatorE2ETest {
     fun codesTabAddOtpViaQrPayloadAndCopy() {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Packablock Gate").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithText("No verification codes yet", substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("Packablock Gate").assertIsDisplayed()
-            composeRule.onNodeWithText("Keyturn Switchboard").assertIsDisplayed()
+            composeRule.onNodeWithText("No verification codes yet", substring = true).assertIsDisplayed()
 
             composeRule.onNodeWithContentDescription("Scan QR code").performClick()
             composeRule.onNodeWithText("Add account or server").assertIsDisplayed()
@@ -122,6 +122,59 @@ class KeyturnEmulatorE2ETest {
             }
             composeRule.onNodeWithText("surf-elitedesk").performClick()
             composeRule.onNodeWithText("Verified audit log · 0 entries").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun multiKeyUnlockCardRendersProgressAndTurnKeyAction() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.onNodeWithText("approvals").performClick()
+            composeRule.onNodeWithText("Test 2-of-2 Unlock").performClick()
+
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Unlock rack-01 timed gate").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Timed Lock · 1 of 2 keys").assertIsDisplayed()
+            composeRule.onNodeWithText("Unlock rack-01 timed gate").assertIsDisplayed()
+            composeRule.onNodeWithText("Turn Key").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun activityTabShowsLocalAlertRulesPanel() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.onNodeWithText("activity").performClick()
+            composeRule.onNodeWithContentDescription("Notification rules").performClick()
+
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Local alert rules").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Local alert rules").assertIsDisplayed()
+            composeRule.onNodeWithText("New agent created").assertIsDisplayed()
+            composeRule.onNodeWithText("Permissions updated").assertIsDisplayed()
+            composeRule.onNodeWithText("Timed lock completed").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun settingsTabDeletesEnrolledCode() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.onNodeWithContentDescription("Scan QR code").performClick()
+            val uri = "otpauth://totp/E2ETest:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=E2ETest"
+            composeRule.onNodeWithText("Paste otpauth://, keyturn://, or pairing JSON")
+                .performTextReplacement(uri)
+            composeRule.onNodeWithText("Add").performClick()
+
+            composeRule.onNodeWithText("settings").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Paired verification codes").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Paired verification codes").assertIsDisplayed()
+            composeRule.onNodeWithText("Paired servers & audit logs").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Delete code E2ETest").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("E2ETest").fetchSemanticsNodes().isEmpty()
+            }
         }
     }
 }

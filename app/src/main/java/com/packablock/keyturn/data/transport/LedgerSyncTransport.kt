@@ -34,9 +34,16 @@ data class DecisionSubmissionResult(
     val errorMessage: String? = null,
 )
 
+data class MultiKeyTurnSubmissionResult(
+    val accepted: Boolean,
+    val committed: Boolean = false,
+    val updatedChainYaml: String? = null,
+    val errorMessage: String? = null,
+)
+
 /**
  * Pluggable transport seam for syncing yaml-chain ledgers and submitting signed Allow/Deny verdicts
- * across aicomputer Bunker Relay, keyturn-web, or local Demo mode.
+ * or Multi-Key Event turns across aicomputer Bunker Relay, keyturn-web, nodesim, or local Demo mode.
  */
 interface LedgerSyncTransport {
     suspend fun syncChain(ledger: PairedLedger): Result<String>
@@ -50,4 +57,16 @@ interface LedgerSyncTransport {
         signerPubkey: String,
         signatureBase64: String,
     ): DecisionSubmissionResult
+
+    suspend fun submitMultiKeyTurn(
+        ledger: PairedLedger,
+        topic: String,
+        eventId: String,
+        clientId: String,
+        choice: String,
+        proofSha256: String,
+    ): MultiKeyTurnSubmissionResult = MultiKeyTurnSubmissionResult(
+        accepted = false,
+        errorMessage = "Multi-key turns are not supported by ${ledger.label}.",
+    )
 }

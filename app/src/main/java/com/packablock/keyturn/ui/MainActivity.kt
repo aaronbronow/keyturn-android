@@ -1,9 +1,11 @@
 package com.packablock.keyturn.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.packablock.keyturn.R
+import com.packablock.keyturn.core.multikey.MultiKeyEventState
 import com.packablock.keyturn.core.security.AndroidKeystoreSeedVault
 import com.packablock.keyturn.core.security.BiometricGate
 import com.packablock.keyturn.core.security.DeviceKeyManager
@@ -61,10 +66,12 @@ import com.packablock.keyturn.data.AccountStore
 import com.packablock.keyturn.data.transport.ApprovalDecision
 import com.packablock.keyturn.data.transport.PendingApproval
 import com.packablock.keyturn.push.KeyturnMessagingService
+import com.packablock.keyturn.sync.YamlChainSyncWorker
 import com.packablock.keyturn.ui.activity.ActivityScreen
 import com.packablock.keyturn.ui.approvals.ApprovalsScreen
 import com.packablock.keyturn.ui.codes.CodesScreen
 import com.packablock.keyturn.ui.pairing.AddAccountDialog
+import com.packablock.keyturn.ui.settings.SettingsScreen
 import com.packablock.keyturn.ui.theme.KeyturnTheme
 import com.packablock.keyturn.ui.theme.ZuneGradientBrush
 import com.packablock.keyturn.ui.theme.ZuneHairline
@@ -77,6 +84,13 @@ class MainActivity : FragmentActivity() {
 
     private lateinit var controller: KeyturnController
     private val initialTabState = mutableIntStateOf(0)
+    private val notifGrantedState = mutableStateOf(true)
+
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notifGrantedState.value = granted
+    }
 
     private val exportLogLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/x-yaml"),
@@ -92,11 +106,22 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         KeyturnMessagingService.ensureChannel(this)
+        notifGrantedState.value = KeyturnMessagingService.canPostNotifications(this)
+        runCatching { YamlChainSyncWorker.schedulePeriodicSafetyNet(applicationContext) }
 
         controller = KeyturnController(
             accountStore = AccountStore.forContext(applicationContext),
             chainStore = YamlChainStore(applicationContext.filesDir),
             keyManager = DeviceKeyManager(AndroidKeystoreSeedVault(applicationContext)),
+            onChainNotification = { event ->
+                KeyturnMessagingService.showChainRuleNotification(applicationContext, event)
+            },
+            onApprovalNotification = { approval ->
+                KeyturnMessagingService.showPendingApprovalNotification(applicationContext, approval)
+            },
+            onMultiKeyNotification = { event ->
+                KeyturnMessagingService.showMultiKeyNotification(applicationContext, event)
+            },
         )
 
         handleIncomingIntent(intent)
@@ -106,11 +131,14 @@ class MainActivity : FragmentActivity() {
                 KeyturnAppShell(
                     controller = controller,
                     selectedTab = initialTabState.intValue,
+                    needsNotificationPermission = !notifGrantedState.value,
                     onSelectTab = { initialTabState.intValue = it },
                     onCopyCode = ::copyCodeToClipboard,
                     onLaunchQrScanner = ::launchPlayServicesQrScanner,
                     onExportLog = { exportLogLauncher.launch("keyturn-audit-log.yaml") },
                     onRequireBiometric = ::runBiometricApproval,
+                    onRequireMultiKeyBiometric = ::runBiometricMultiKeyTurn,
+                    onRequestNotificationPermission = ::requestNotificationsIfNeeded,
                 )
             }
         }
@@ -132,6 +160,12 @@ class MainActivity : FragmentActivity() {
             if (uriStr.startsWith("otpauth://") || uriStr.startsWith("keyturn://")) {
                 controller.ingestQrPayload(uriStr)
             }
+        }
+    }
+
+    private fun requestNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -158,21 +192,53 @@ class MainActivity : FragmentActivity() {
             onFailure = { /* Biometric cancelled or failed — fail closed, do not submit */ },
         )
     }
+
+    private fun runBiometricMultiKeyTurn(event: MultiKeyEventState, choice: String) {
+        val isFastReject = choice.equals("reject", ignoreCase = true) || choice.equals("deny", ignoreCase = true)
+        if (isFastReject) {
+            controller.submitMultiKeyTurn(event, choice)
+            return
+        }
+        BiometricGate.authenticate(
+            activity = this,
+            title = getString(R.string.biometric_multikey_title),
+            subtitle = getString(R.string.biometric_multikey_subtitle),
+            onSuccess = { controller.submitMultiKeyTurn(event, choice) },
+            onFailure = { /* Biometric cancelled or failed — fail closed, do not submit */ },
+        )
+    }
 }
 
 @Composable
 fun KeyturnAppShell(
     controller: KeyturnController,
     selectedTab: Int,
+    needsNotificationPermission: Boolean = false,
     onSelectTab: (Int) -> Unit,
     onCopyCode: (String) -> Unit,
     onLaunchQrScanner: () -> Unit,
     onExportLog: () -> Unit,
     onRequireBiometric: (PendingApproval, ApprovalDecision) -> Unit,
+    onRequireMultiKeyBiometric: (MultiKeyEventState, String) -> Unit = { _, _ -> },
+    onRequestNotificationPermission: () -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    val pagerState = rememberPagerState(initialPage = selectedTab.coerceIn(0, 3), pageCount = { 4 })
+
+    LaunchedEffect(selectedTab) {
+        val target = selectedTab.coerceIn(0, 3)
+        if (pagerState.currentPage != target) {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != selectedTab) {
+            onSelectTab(pagerState.settledPage)
+        }
+    }
 
     LaunchedEffect(state.statusBanner) {
         val msg = state.statusBanner ?: return@LaunchedEffect
@@ -204,17 +270,18 @@ fun KeyturnAppShell(
             topBar = {
                 ZuneHeaderAndPivotStrip(
                     selectedTab = selectedTab,
-                    pendingCount = state.pendingApprovals.size,
+                    pendingCount = state.pendingApprovals.size + state.multiKeyEvents.size,
                     onSelectTab = onSelectTab,
                 )
             },
         ) { innerPadding ->
-            Box(
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            ) {
-                when (selectedTab) {
+            ) { page ->
+                when (page) {
                     0 -> CodesScreen(
                         accounts = state.accounts,
                         nowEpochSec = state.nowEpochSec,
@@ -224,22 +291,47 @@ fun KeyturnAppShell(
 
                     1 -> ApprovalsScreen(
                         approvals = state.pendingApprovals,
+                        multiKeyEvents = state.multiKeyEvents,
+                        currentChainTipIndex = state.chainBlocks.lastOrNull()?.index ?: 0,
                         nowEpochSec = state.nowEpochSec,
                         onAllow = { onRequireBiometric(it, ApprovalDecision.ALLOW) },
                         onDeny = { controller.submitDecision(it, ApprovalDecision.DENY) },
+                        onIgnore = controller::ignoreApproval,
                         onBan = { onRequireBiometric(it, ApprovalDecision.BAN_CONTAINER) },
+                        onMultiKeyTurn = onRequireMultiKeyBiometric,
                         onSimulateRequest = controller::triggerSimulatedApproval,
+                        onSimulateMultiKey = controller::triggerSimulatedMultiKeyUnlock,
                     )
 
-                    else -> ActivityScreen(
+                    2 -> ActivityScreen(
                         identity = state.identity,
                         ledgers = state.ledgers,
                         selectedLedgerId = state.selectedLedgerId,
                         blocks = state.chainBlocks,
                         verification = state.chainVerification,
+                        enabledRuleIds = state.enabledRuleIds,
+                        liveSyncActive = state.liveSyncActive,
+                        needsNotificationPermission = needsNotificationPermission,
                         onSelectLedger = controller::selectLedger,
                         onRefresh = controller::refreshSelectedLedger,
                         onExportLog = onExportLog,
+                        onToggleRule = controller::toggleNotificationRule,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                    )
+
+                    else -> SettingsScreen(
+                        identity = state.identity,
+                        accounts = state.accounts,
+                        ledgers = state.ledgers,
+                        enabledRuleIds = state.enabledRuleIds,
+                        needsNotificationPermission = needsNotificationPermission,
+                        onDeleteAccount = controller::deleteAccount,
+                        onDeleteLedger = controller::deleteLedger,
+                        onToggleRule = controller::toggleNotificationRule,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onCopyIdentity = onCopyCode,
+                        onClearIgnoredCooldowns = controller::clearIgnoredCooldowns,
+                        onResetAllData = controller::resetAllData,
                     )
                 }
             }
@@ -300,10 +392,16 @@ private fun ZuneHeaderAndPivotStrip(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        val pivotScrollState = rememberScrollState()
+        LaunchedEffect(selectedTab) {
+            val targetScroll = if (selectedTab >= 2) pivotScrollState.maxValue else 0
+            pivotScrollState.animateScrollTo(targetScroll)
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(pivotScrollState)
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalAlignment = Alignment.Bottom,
@@ -325,6 +423,12 @@ private fun ZuneHeaderAndPivotStrip(
                 selected = selectedTab == 2,
                 badgeCount = 0,
                 onClick = { onSelectTab(2) },
+            )
+            ZunePivotItem(
+                label = "settings",
+                selected = selectedTab == 3,
+                badgeCount = 0,
+                onClick = { onSelectTab(3) },
             )
         }
 

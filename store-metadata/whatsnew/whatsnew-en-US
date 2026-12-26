@@ -1,3 +1,3 @@
-Initial Keyturn Authenticator release:
-- Offline verification codes (6-digit TOTP and 10-digit rotating switchboard codes)
-- Verified audit log sync and biometric-gated Allow/Deny approvals
+Keyturn Authenticator update:
+- Multi-Key timed locks & quorum approvals (Turn Key, Approve, Vote) with 1,024-entry segment budget
+- Live paired server sync, Ignore cooldown, background WorkManager sync, and 3-channel local alert rules

@@ -18,4 +18,12 @@
     <string name="biometric_ban_subtitle">Verify your identity to ban this container and record it in the audit log.</string>
     <string name="notif_channel_approvals_name">Approval Requests</string>
     <string name="notif_channel_approvals_desc">Time-sensitive two-factor approvals and critical ledger alerts.</string>
+    <string name="notif_channel_quorum_name">Multi-Key &amp; Urgent Alerts</string>
+    <string name="notif_channel_quorum_desc">Time-sensitive multi-key events, timed locks, and critical policy alerts.</string>
+    <string name="notif_channel_prompts_name">Agent &amp; Sign-Off Prompts</string>
+    <string name="notif_channel_prompts_desc">Single-actor approvals and new agent enrollment notices.</string>
+    <string name="notif_channel_status_name">Audit Status Digests</string>
+    <string name="notif_channel_status_desc">Quiet audit log updates and completed lock summaries.</string>
+    <string name="biometric_multikey_title">Confirm key turn</string>
+    <string name="biometric_multikey_subtitle">Verify your identity to sign and submit this multi-key turn.</string>
 </resources>
