@@ -174,11 +174,14 @@ class MainActivity : FragmentActivity() {
         cm.setPrimaryClip(ClipData.newPlainText("Verification code", code))
     }
 
-    private fun launchPlayServicesQrScanner() {
+    private fun launchPlayServicesQrScanner(onComplete: () -> Unit = {}) {
         val scanner = GmsBarcodeScanning.getClient(this)
         scanner.startScan()
             .addOnSuccessListener { barcode ->
-                barcode.rawValue?.let { controller.ingestQrPayload(it) }
+                barcode.rawValue?.let {
+                    controller.ingestQrPayload(it)
+                    onComplete()
+                }
             }
     }
 
@@ -216,7 +219,7 @@ fun KeyturnAppShell(
     needsNotificationPermission: Boolean = false,
     onSelectTab: (Int) -> Unit,
     onCopyCode: (String) -> Unit,
-    onLaunchQrScanner: () -> Unit,
+    onLaunchQrScanner: (onComplete: () -> Unit) -> Unit,
     onExportLog: () -> Unit,
     onRequireBiometric: (PendingApproval, ApprovalDecision) -> Unit,
     onRequireMultiKeyBiometric: (MultiKeyEventState, String) -> Unit = { _, _ -> },

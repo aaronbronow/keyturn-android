@@ -40,7 +40,16 @@ class KeyturnEmulatorE2ETest {
             composeRule.onNodeWithText("No verification codes yet", substring = true).assertIsDisplayed()
 
             composeRule.onNodeWithContentDescription("Scan QR code").performClick()
-            composeRule.onNodeWithText("Add account or server").assertIsDisplayed()
+            composeRule.onNodeWithText("Scan QR Code").assertIsDisplayed()
+            composeRule.onNodeWithText("Paste Code").assertIsDisplayed()
+            composeRule.onNodeWithText("Enter Code Manually").assertIsDisplayed()
+            composeRule.onNodeWithText("Discover on Network").assertIsDisplayed()
+
+            composeRule.onNodeWithText("Paste Code").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Paste otpauth://, keyturn://, or pairing JSON")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
 
             val uri = "otpauth://totp/E2ETest:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=E2ETest"
             composeRule.onNodeWithText("Paste otpauth://, keyturn://, or pairing JSON")
@@ -108,6 +117,11 @@ class KeyturnEmulatorE2ETest {
     fun pairNodeViaQrJsonAddsMultiLedgerChip() {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.onNodeWithContentDescription("Scan QR code").performClick()
+            composeRule.onNodeWithText("Paste Code").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Paste otpauth://, keyturn://, or pairing JSON")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
 
             val pubkey = "a".repeat(64)
             val pairingJson =
@@ -160,6 +174,11 @@ class KeyturnEmulatorE2ETest {
     fun settingsTabDeletesEnrolledCode() {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.onNodeWithContentDescription("Scan QR code").performClick()
+            composeRule.onNodeWithText("Paste Code").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Paste otpauth://, keyturn://, or pairing JSON")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             val uri = "otpauth://totp/E2ETest:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=E2ETest"
             composeRule.onNodeWithText("Paste otpauth://, keyturn://, or pairing JSON")
                 .performTextReplacement(uri)
