@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -99,97 +100,13 @@ fun KeyturnTheme(
     )
 }
 
-private data class PrismRaySpec(
-    val startX: Float,
-    val startY: Float,
-    val endX: Float,
-    val endY: Float,
-    val coreWidthDp: Float,
-    val baseAlpha: Float,
-    val phaseOffset: Float,
-    val driftScale: Float,
-    val depth: Float,
-    val warmFirst: Boolean,
-)
-
-// Concentric Gaussian width multipliers and alpha weights (100% GPU-native, no BlurMaskFilter)
-private val GaussianLayers = listOf(
-    3.80f to 0.045f,
-    2.90f to 0.065f,
-    2.15f to 0.095f,
-    1.55f to 0.135f,
-    1.08f to 0.185f,
-    0.70f to 0.240f,
-    0.38f to 0.310f,
-)
-
-/**
- * Horizontally flipped (left-leaning `\`) narrow optical prism caustics + faint midground
- * refractions. Each ray carries a parallax depth weight so swiping across tabs opens the
- * aperture and spreads the caustics smoothly apart.
- */
-private val PrismRays = listOf(
-    // Far-right warm flame-to-emerald caustic sweeping off the right edge
-    PrismRaySpec(
-        startX = 0.78f, startY = 0.06f,
-        endX = 1.06f, endY = 0.50f,
-        coreWidthDp = 7.5f, baseAlpha = 0.58f,
-        phaseOffset = 0.0f, driftScale = 1.0f, depth = 1.35f, warmFirst = true,
-    ),
-    // Upper-left rainbow dispersion flare
-    PrismRaySpec(
-        startX = 0.20f, startY = 0.08f,
-        endX = 0.52f, endY = 0.36f,
-        coreWidthDp = 6.5f, baseAlpha = 0.48f,
-        phaseOffset = 1.7f, driftScale = 0.85f, depth = 1.10f, warmFirst = true,
-    ),
-    // Far-left steep cobalt-cyan lens beam
-    PrismRaySpec(
-        startX = -0.05f, startY = 0.02f,
-        endX = 0.28f, endY = 0.37f,
-        coreWidthDp = 7.5f, baseAlpha = 0.54f,
-        phaseOffset = 3.1f, driftScale = 0.9f, depth = 1.25f, warmFirst = false,
-    ),
-    // Lower-left hero prism rainbow caustic
-    PrismRaySpec(
-        startX = 0.16f, startY = 0.61f,
-        endX = 0.57f, endY = 1.00f,
-        coreWidthDp = 8.0f, baseAlpha = 0.64f,
-        phaseOffset = 4.6f, driftScale = 1.1f, depth = 1.40f, warmFirst = true,
-    ),
-    // Distant midground optical micro-glints (low depth so they stay anchored far back)
-    PrismRaySpec(
-        startX = 0.41f, startY = 0.53f,
-        endX = 0.51f, endY = 0.66f,
-        coreWidthDp = 4.5f, baseAlpha = 0.40f,
-        phaseOffset = 2.4f, driftScale = 0.40f, depth = 0.24f, warmFirst = true,
-    ),
-    PrismRaySpec(
-        startX = 0.64f, startY = 0.55f,
-        endX = 0.72f, endY = 0.70f,
-        coreWidthDp = 4.0f, baseAlpha = 0.32f,
-        phaseOffset = 5.2f, driftScale = 0.35f, depth = 0.20f, warmFirst = false,
-    ),
-    PrismRaySpec(
-        startX = 0.71f, startY = 0.76f,
-        endX = 0.81f, endY = 0.87f,
-        coreWidthDp = 4.5f, baseAlpha = 0.30f,
-        phaseOffset = 0.9f, driftScale = 0.45f, depth = 0.28f, warmFirst = true,
-    ),
-)
-
 /**
  * Obsidian backdrop with whisper-quiet diagonal pinstripes enhanced by narrow,
  * left-leaning optical prism dispersion streaks rendered with 100% GPU-native
  * concentric Gaussian feathering (no BlurMaskFilter, reliable on all Android HWUI GPUs).
  *
- * On app start, waits for initial UI frames to render cleanly, then eases a single
- * solid grey-white beam extending beyond the viewport through a brief optical bloom
- * into the dispersed prism caustics.
- *
- * [scrollProgressProvider] supplies continuous HorizontalPager tab progress (0f..3f)
- * read purely inside Canvas DrawScope: swiping between tabs drives a parallax +
- * aperture zoom effect that smoothly spreads the caustics further apart.
+ * Driven by the shared canonical `prism-caustics.json` specification so beats, timing,
+ * framing, and resolution-scaled stroke weights stay aligned across Android and iOS.
  */
 @Composable
 fun ZunePinstripeBackground(
@@ -197,18 +114,21 @@ fun ZunePinstripeBackground(
     scrollProgressProvider: () -> Float = { 0f },
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val spec = remember(context) { PrismCausticsSpec.load(context) }
+
     // 0f = single solid grey-white beam; 1f = fully dispersed prism caustics
     val introProgress = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(spec.beats.introSettleMs, spec.beats.introDurationMs) {
         // Let initial Compose frames + window transition finish cleanly before animating
         withFrameNanos { }
         withFrameNanos { }
-        delay(160L)
+        delay(spec.beats.introSettleMs.toLong())
         introProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 1_150,
+                durationMillis = spec.beats.introDurationMs,
                 easing = FastOutSlowInEasing,
             ),
         )
@@ -219,7 +139,7 @@ fun ZunePinstripeBackground(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 20_000, easing = LinearEasing),
+            animation = tween(durationMillis = spec.beats.driftPeriodMs, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "prism_drift_phase",
@@ -228,7 +148,7 @@ fun ZunePinstripeBackground(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 13_000, easing = LinearEasing),
+            animation = tween(durationMillis = spec.beats.shimmerPeriodMs, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "prism_shimmer_phase",
@@ -248,9 +168,10 @@ fun ZunePinstripeBackground(
             val pageProgress = scrollProgressProvider().coerceIn(0f, 3f)
 
             // 1. Subtle diagonal Zune pinstripe hairlines (fade in as the beam disperses)
-            val pinstripeAlphaScale = ((intro - 0.25f) / 0.75f).coerceIn(0f, 1f)
+            val pFadeStart = spec.beats.pinstripeFadeStart
+            val pinstripeAlphaScale = ((intro - pFadeStart) / (1f - pFadeStart).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
             if (pinstripeAlphaScale > 0.01f) {
-                val pinstripeParallax = -pageProgress * (w * 0.03f)
+                val pinstripeParallax = -pageProgress * (w * spec.motion.pinstripeParallaxFrac)
                 drawLine(
                     color = ZuneMagenta.copy(alpha = 0.07f * pinstripeAlphaScale),
                     start = Offset(w * 0.15f + pinstripeParallax, 0f),
@@ -272,14 +193,15 @@ fun ZunePinstripeBackground(
             }
 
             // 2. Startup solid grey-white beam extending past viewport that blooms & splits
-            if (intro < 0.58f) {
-                drawIncidentWhiteBeam(intro = intro)
+            if (intro < spec.beats.beamFadeEnd) {
+                drawIncidentWhiteBeam(spec = spec, intro = intro)
             }
 
             // 3. Dispersed narrow left-leaning optical prism caustics with aperture parallax
-            if (intro > 0.06f) {
-                for (ray in PrismRays) {
+            if (intro > spec.beats.rayAppearStart) {
+                for (ray in spec.rays) {
                     drawPrismDispersionRay(
+                        spec = spec,
                         ray = ray,
                         intro = intro,
                         driftPhase = phaseA,
@@ -293,15 +215,16 @@ fun ZunePinstripeBackground(
     }
 }
 
-private fun DrawScope.drawIncidentWhiteBeam(intro: Float) {
+private fun DrawScope.drawIncidentWhiteBeam(spec: PrismCausticsSpec, intro: Float) {
     val w = size.width
     val h = size.height
+    val beam = spec.incidentBeam
     // Extend well past the top and bottom viewport edges for a continuous solid beam
-    val start = Offset(w * 0.14f, -h * 0.14f)
-    val end = Offset(w * 0.86f, h * 1.14f)
+    val start = Offset(w * beam.startX, h * beam.startY)
+    val end = Offset(w * beam.endX, h * beam.endY)
 
-    // 0.0 -> 0.58: swells outward into a soft Gaussian bloom while fading as caustics split off
-    val breakup = (intro / 0.58f).coerceIn(0f, 1f)
+    // Swells outward into a soft Gaussian bloom while fading as caustics split off
+    val breakup = (intro / spec.beats.beamFadeEnd.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
     val fadeOut = (1f - breakup * breakup).coerceIn(0f, 1f)
     val baseWidthPx = (3.5f + breakup * 14f).dp.toPx()
 
@@ -326,6 +249,7 @@ private fun DrawScope.drawIncidentWhiteBeam(intro: Float) {
 }
 
 private fun DrawScope.drawPrismDispersionRay(
+    spec: PrismCausticsSpec,
     ray: PrismRaySpec,
     intro: Float,
     driftPhase: Float,
@@ -334,32 +258,21 @@ private fun DrawScope.drawPrismDispersionRay(
 ) {
     val w = size.width
     val h = size.height
-    val center = Offset(w * 0.5f, h * 0.5f)
 
-    // Pure depth-weighted aperture / zoom-lens expansion: foreground (long) caustics
-    // expand strongly outward as you swipe across tabs (0 -> 3), while distant (short)
-    // micro-glints stay nearly anchored far back with zero opposing-axis cancellation.
-    val apertureScale = 1f + pageProgress * 0.20f * ray.depth
-
-    fun projectPoint(nxFrac: Float, nyFrac: Float): Offset {
-        val raw = Offset(w * nxFrac, h * nyFrac)
-        val fromCenter = raw - center
-        return center + Offset(
-            x = fromCenter.x * apertureScale,
-            y = fromCenter.y * apertureScale,
-        )
-    }
-
-    val targetP0 = projectPoint(ray.startX, ray.startY)
-    val targetP1 = projectPoint(ray.endX, ray.endY)
+    val projected = spec.projectRay(ray, pageProgress, w, h)
+    val targetP0 = Offset(projected.x0, projected.y0)
+    val targetP1 = Offset(projected.x1, projected.y1)
 
     // Origin segment along the central grey-white incident beam so rays visibly fracture out of it
-    val beamStart = Offset(w * 0.14f, -h * 0.14f)
-    val beamEnd = Offset(w * 0.86f, h * 1.14f)
-    val originP0 = lerp(beamStart, beamEnd, ((ray.startY + 0.14f) / 1.28f).coerceIn(0.05f, 0.90f))
-    val originP1 = lerp(beamStart, beamEnd, ((ray.endY + 0.14f) / 1.28f).coerceIn(0.10f, 0.95f))
+    val beam = spec.incidentBeam
+    val beamStart = Offset(w * beam.startX, h * beam.startY)
+    val beamEnd = Offset(w * beam.endX, h * beam.endY)
+    val spanY = (beam.endY - beam.startY).coerceAtLeast(0.01f)
+    val originP0 = lerp(beamStart, beamEnd, ((ray.startY - beam.startY) / spanY).coerceIn(0.05f, 0.90f))
+    val originP1 = lerp(beamStart, beamEnd, ((ray.endY - beam.startY) / spanY).coerceIn(0.10f, 0.95f))
 
-    val spreadT = ((intro - 0.08f) / 0.92f).coerceIn(0f, 1f)
+    val spreadStart = spec.beats.raySpreadStart
+    val spreadT = ((intro - spreadStart) / (1f - spreadStart).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
     val p0 = lerp(originP0, targetP0, spreadT)
     val p1 = lerp(originP1, targetP1, spreadT)
 
@@ -373,8 +286,8 @@ private fun DrawScope.drawPrismDispersionRay(
     val ny = ux
 
     // Slow axial glide + micro lateral lens sway (blends in as intro completes)
-    val axialGlide = sin(driftPhase + ray.phaseOffset) * (h * 0.028f) * ray.driftScale * spreadT
-    val lateralSway = cos(driftPhase * 0.5f + ray.phaseOffset) * (w * 0.006f) * ray.driftScale * spreadT
+    val axialGlide = sin(driftPhase + ray.phaseOffset) * (h * spec.motion.axialGlideHeightFrac) * ray.driftScale * spreadT
+    val lateralSway = cos(driftPhase * 0.5f + ray.phaseOffset) * (w * spec.motion.lateralSwayWidthFrac) * ray.driftScale * spreadT
     val shift = Offset(ux * axialGlide + nx * lateralSway, uy * axialGlide + ny * lateralSway)
 
     val start = p0 + shift
@@ -382,11 +295,11 @@ private fun DrawScope.drawPrismDispersionRay(
 
     // Gentle out-of-phase optical breathing + smooth intro alpha ramp
     val breathe = 0.80f + 0.20f * sin(shimmerPhase + ray.phaseOffset * 1.3f)
-    val introAlpha = ((intro - 0.06f) / 0.34f).coerceIn(0f, 1f)
+    val introAlpha = ((intro - spec.beats.rayAppearStart) / spec.beats.rayAppearDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
     val alpha = (ray.baseAlpha * breathe * introAlpha).coerceIn(0.02f, 0.72f)
 
     // Color saturation emerges from grey-white incident light as the beam splits
-    val chromaMix = ((intro - 0.14f) / 0.52f).coerceIn(0f, 1f)
+    val chromaMix = ((intro - spec.beats.chromaMixStart) / spec.beats.chromaMixDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
     fun disperseColor(target: Color, weight: Float): Color {
         val mixed = lerp(PrismIncidentLight, target, chromaMix)
         return mixed.copy(alpha = (alpha * weight).coerceIn(0f, 1f))
@@ -415,14 +328,16 @@ private fun DrawScope.drawPrismDispersionRay(
         )
     }
 
-    // Extra spread during initial breakup + subtle aperture bokeh widening across tabs
-    val widthBoost = (1f + (1f - spreadT) * 1.15f) * (1f + pageProgress * 0.08f)
-    val coreWidthPx = (ray.coreWidthDp * widthBoost).dp.toPx()
+    // Extra spread during initial breakup + subtle aperture bokeh widening across tabs + resolution scaling
+    val widthBoost = (1f + (1f - spreadT) * spec.motion.breakupWidthBoost) * (1f + pageProgress * spec.motion.apertureBokehBoost)
+    val minDimDp = minOf(w, h) / density
+    val resScale = spec.resolutionWidthScale(minDimDp)
+    val coreWidthPx = (ray.coreWidth * resScale * widthBoost).dp.toPx()
 
     // Draw concentric Gaussian-feathered spectral layers (100% GPU-native, zero BlurMaskFilter)
-    for ((widthMult, layerWeight) in GaussianLayers) {
+    for (layer in spec.gaussianLayers) {
         val layerColors = baseSpectrum.map { c ->
-            if (c.alpha == 0f) Color.Transparent else c.copy(alpha = (c.alpha * layerWeight).coerceIn(0f, 1f))
+            if (c.alpha == 0f) Color.Transparent else c.copy(alpha = (c.alpha * layer.alphaWeight).coerceIn(0f, 1f))
         }
         drawLine(
             brush = Brush.linearGradient(
@@ -432,7 +347,7 @@ private fun DrawScope.drawPrismDispersionRay(
             ),
             start = start,
             end = end,
-            strokeWidth = coreWidthPx * widthMult,
+            strokeWidth = coreWidthPx * layer.widthMult,
             cap = StrokeCap.Round,
             blendMode = BlendMode.Screen,
         )
