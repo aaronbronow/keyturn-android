@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Keyturn" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Base.Theme.Keyturn" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zune_black</item>
+        <item name="android:colorBackground">@color/zune_black</item>
+        <item name="android:statusBarColor">@color/zune_black</item>
+        <item name="android:navigationBarColor">@color/zune_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Keyturn" parent="Base.Theme.Keyturn" />
 </resources>

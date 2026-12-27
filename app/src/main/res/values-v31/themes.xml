@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Keyturn" parent="Base.Theme.Keyturn">
+        <item name="android:windowSplashScreenBackground">@color/zune_black</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/zune_black</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
