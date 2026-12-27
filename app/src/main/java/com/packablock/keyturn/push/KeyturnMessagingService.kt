@@ -218,7 +218,8 @@ class KeyturnMessagingService : FirebaseMessagingService() {
             }
 
             val notification = NotificationCompat.Builder(context, wake.channelId)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setSmallIcon(R.drawable.ic_stat_keyturn)
+                .setColor(0xFFE4007C.toInt())
                 .setContentTitle(wake.title)
                 .setContentText(wake.body)
                 .setPriority(priority)
@@ -260,7 +261,8 @@ class KeyturnMessagingService : FirebaseMessagingService() {
             )
 
             val notification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setSmallIcon(R.drawable.ic_stat_keyturn)
+                .setColor(0xFFE4007C.toInt())
                 .setContentTitle(event.title)
                 .setContentText(event.body)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -293,7 +295,8 @@ class KeyturnMessagingService : FirebaseMessagingService() {
             )
 
             val notification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setSmallIcon(R.drawable.ic_stat_keyturn)
+                .setColor(0xFFE4007C.toInt())
                 .setContentTitle(approval.title)
                 .setContentText("${approval.ledgerLabel} · Open Keyturn to review and respond.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -332,7 +335,8 @@ class KeyturnMessagingService : FirebaseMessagingService() {
                 else -> "Multi-key approval requested"
             }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_QUORUM)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setSmallIcon(R.drawable.ic_stat_keyturn)
+                .setColor(0xFFE4007C.toInt())
                 .setContentTitle(verb)
                 .setContentText("${event.message.ifBlank { event.topic }} (${event.validTurns.size} of ${event.quorumRequired} keys)")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
