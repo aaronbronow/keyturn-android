@@ -249,7 +249,11 @@ fun KeyturnAppShell(
         controller.clearBanner()
     }
 
-    ZunePinstripeBackground {
+    ZunePinstripeBackground(
+        scrollProgressProvider = {
+            pagerState.currentPage + pagerState.currentPageOffsetFraction
+        },
+    ) {
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = {
