@@ -344,7 +344,8 @@ class KeyturnController(
     fun submitDecision(approval: PendingApproval, decision: ApprovalDecision) {
         val ledger = _state.value.ledgers.firstOrNull { it.id == approval.ledgerId } ?: return
         val identity = _state.value.identity ?: keyManager.getIdentity()
-        val canonicalSignPayload = "${approval.requestId}:${decision.wireValue}:${ledger.id}:${Instant.now().epochSecond}"
+        val decidedAt = Instant.now().epochSecond
+        val canonicalSignPayload = "${approval.requestId}:${decision.wireValue}:${ledger.id}:$decidedAt"
         val signatureB64 = keyManager.signEd25519Base64(canonicalSignPayload)
 
         scope.launch {
@@ -355,6 +356,7 @@ class KeyturnController(
                 decision = decision,
                 signerPubkey = identity.ed25519PublicKeyLabel,
                 signatureBase64 = signatureB64,
+                decidedAtEpochSec = decidedAt,
             )
             if (result.accepted) {
                 result.updatedChainYaml?.let { chainStore.writeRaw(ledger.id, it) }
@@ -505,10 +507,15 @@ class KeyturnController(
                         genesisBlockHash = parsed.genesisBlockHash,
                     )
                     addLedger(ledger)
-                    if (!ledger.directUrl.isNullOrBlank()) {
-                        scope.launch { syncLedgerInternal(ledger, showStatusBanner = false) }
+                    scope.launch {
+                        val pairRes = bunkerTransport.pairNode(ledger, parsed.pairingNonce)
+                        if (pairRes.isSuccess) {
+                            syncLedgerInternal(ledger, showStatusBanner = false)
+                        } else {
+                            _state.update { it.copy(statusBanner = pairRes.exceptionOrNull()?.message ?: "Pairing failed") }
+                        }
                     }
-                    "Paired server ${ledger.label}"
+                    "Pairing ${ledger.label}…"
                 }
             }
         }.onSuccess { msg ->

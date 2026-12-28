@@ -82,6 +82,7 @@ class DemoLedgerTransport(
         decision: ApprovalDecision,
         signerPubkey: String,
         signatureBase64: String,
+        decidedAtEpochSec: Long,
     ): DecisionSubmissionResult {
         val now = Instant.now().epochSecond
         if (approval.isExpired(now)) {

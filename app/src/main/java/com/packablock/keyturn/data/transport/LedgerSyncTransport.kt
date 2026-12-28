@@ -56,6 +56,7 @@ interface LedgerSyncTransport {
         decision: ApprovalDecision,
         signerPubkey: String,
         signatureBase64: String,
+        decidedAtEpochSec: Long = java.time.Instant.now().epochSecond,
     ): DecisionSubmissionResult
 
     suspend fun submitMultiKeyTurn(
