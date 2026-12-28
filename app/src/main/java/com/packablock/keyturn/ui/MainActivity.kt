@@ -248,6 +248,12 @@ fun KeyturnAppShell(
         }
     }
 
+    LaunchedEffect(state.pendingTabNavigation) {
+        val target = state.pendingTabNavigation ?: return@LaunchedEffect
+        onSelectTab(target)
+        controller.clearTabNavigation()
+    }
+
     LaunchedEffect(state.statusBanner) {
         val msg = state.statusBanner ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)

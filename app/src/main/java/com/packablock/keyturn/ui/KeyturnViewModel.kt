@@ -57,6 +57,7 @@ data class KeyturnUiState(
     ),
     val recentRuleAlerts: List<ChainNotificationEvent> = emptyList(),
     val liveSyncActive: Boolean = false,
+    val pendingTabNavigation: Int? = null,
     val statusBanner: String? = null,
     val isBusy: Boolean = false,
 )
@@ -152,6 +153,10 @@ class KeyturnController(
         LedgerTransportKind.DEMO -> demoTransport
         LedgerTransportKind.AICOMPUTER_BUNKER -> bunkerTransport
         LedgerTransportKind.KEYTURN_WEB -> keyturnWebTransport
+    }
+
+    fun clearTabNavigation() {
+        _state.update { it.copy(pendingTabNavigation = null) }
     }
 
     fun clearBanner() {
@@ -510,6 +515,12 @@ class KeyturnController(
                     scope.launch {
                         val pairRes = bunkerTransport.pairNode(ledger, parsed.pairingNonce)
                         if (pairRes.isSuccess) {
+                            _state.update {
+                                it.copy(
+                                    statusBanner = "Paired ${ledger.label}",
+                                    pendingTabNavigation = 2,
+                                )
+                            }
                             syncLedgerInternal(ledger, showStatusBanner = false)
                         } else {
                             _state.update { it.copy(statusBanner = pairRes.exceptionOrNull()?.message ?: "Pairing failed") }
